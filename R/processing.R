@@ -1,5 +1,11 @@
+####
+# Normalization ####
+####
+
 #' @importFrom VoltRon normalizeData
 #' @importFrom VoltRon getPCA
+#' @importFrom VoltRon LogNorm getDivideSweep getVstData getMaxCount
+#' @importFrom DelayedMatrixStats rowMeans2 rowVars rowSums2
 #' @importFrom BiocParallel MulticoreParam
 #' @importFrom BiocSingular runPCA FastAutoParam
 #' @importClassesFrom S4Arrays Array
@@ -53,30 +59,73 @@
   return(normdata)
 }
 
-LogNorm <- function(rawdata, coldepth, sizefactor) {
-  if (inherits(rawdata, "IterableMatrix")) {
-    normdata <- BPCells::t(BPCells::t(rawdata) / coldepth)
-    normdata <- BPCells::log1p_slow(normdata * sizefactor)
-  } else if (inherits(rawdata, "DelayedArray")) {
-    normdata <- t(t(rawdata) / coldepth)
-    normdata <- log(normdata * sizefactor + 1)
-  } else {
-    normdata <- sweep(rawdata, 2L, coldepth, FUN = "/")
-    normdata <- log(normdata * sizefactor + 1)
-  }
-  return(normdata)
+.LogNormIterableMatrix <- function(rawdata, coldepth, sizefactor) {
+  normdata <- BPCells::t(BPCells::t(rawdata) / coldepth)
+  BPCells::log1p_slow(normdata * sizefactor)
 }
 
-getDivideSweep <- function(rawdata, divisor) {
-  if (inherits(rawdata, "IterableMatrix")) {
-    return(BPCells::t(BPCells::t(rawdata) / divisor))
-  } else if (inherits(rawdata, "DelayedArray")) {
-    return(t(t(rawdata) / divisor))
-  } else {
-    return(sweep(rawdata, 2L, divisor, FUN = "/"))
-  }
-  return(rawdata)
+.LogNormArray <- function(rawdata, coldepth, sizefactor) {
+  normdata <- t(t(rawdata) / coldepth)
+  log(normdata * sizefactor + 1)
 }
+
+#' @export
+setMethod("LogNorm", "IterableMatrix", .LogNormIterableMatrix)
+
+#' @export
+setMethod("LogNorm", "Array", .LogNormArray)
+
+.getDivideSweepIterableMatrix <- function(rawdata, divisor) {
+  BPCells::t(BPCells::t(rawdata) / divisor)
+}
+
+.getDivideSweepArray <- function(rawdata, divisor) {
+  t(t(rawdata) / divisor)
+}
+
+#' @export
+setMethod("getDivideSweep", "IterableMatrix", .getDivideSweepIterableMatrix)
+
+#' @export
+setMethod("getDivideSweep", "Array", .getDivideSweepArray)
+
+####
+# Features ####
+####
+
+.getVstDataIterableMatrix <- function(rawdata) {
+  mean_data <- BPCells::rowMeans(rawdata)
+  var_data <- BPCells::rowVars(rawdata)
+  data.frame(mean = mean_data, var = var_data)
+}
+
+.getVstDataArray <- function(rawdata) {
+  mean_data <- DelayedMatrixStats::rowMeans2(rawdata)
+  var_data <- DelayedMatrixStats::rowVars(rawdata)
+  data.frame(mean = mean_data, var = var_data)
+}
+
+#' @export
+setMethod("getVstData", "IterableMatrix", .getVstDataIterableMatrix)
+
+#' @export
+setMethod("getVstData", "Array", .getVstDataArray)
+
+.getMaxCountIterableMatrix <- function(rawdata, max.count) {
+  rawdata <- rawdata > max.count
+  which(BPCells::rowSums(rawdata) > 0)
+}
+
+.getMaxCountArray <- function(rawdata, max.count) {
+  rawdata <- rawdata > max.count
+  which(DelayedMatrixStats::rowSums2(rawdata) > 0)
+}
+
+#' @export
+setMethod("getMaxCount", "IterableMatrix", .getMaxCountIterableMatrix)
+
+#' @export
+setMethod("getMaxCount", "Array", .getMaxCountArray)
 
 getColQuantiles <- function(data, desiredQuantile) {
   if (inherits(data, "IterableMatrix")) {
@@ -85,6 +134,10 @@ getColQuantiles <- function(data, desiredQuantile) {
     return(apply(data, 2, function(x) stats::quantile(x, desiredQuantile)))
   }
 }
+
+####
+# vrEmbeddings ####
+####
 
 #' @export
 setMethod("normalizeData", 
