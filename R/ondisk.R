@@ -96,6 +96,19 @@ saveVoltRon <- function(
     if (!dir.exists(output)) {
       create_dir(output)
     } else if (replace) {
+      # never wipe a directory that holds the files this object is backed by,
+      # replace_dir() deletes it before the data can be read back
+      output_abs <- file_path_as_absolute(output)
+      if (any(paths == output_abs | startsWith(paths, paste0(output_abs, "/")))) {
+        stop(
+          "'output' (\"",
+          output,
+          "\") contains files that this ",
+          class(object),
+          " object is backed by, replacing it would delete the object's data. ",
+          "Please use a different 'output' directory."
+        )
+      }
       replace_dir(output)
     }
 
@@ -358,7 +371,7 @@ write_h5_samples <- function(
   if (verbose) {
     message("HDF5 file: ", h5_path)
   }
-  if (!file.exists("h5_path")) {
+  if (!file.exists(h5_path)) {
     rhdf5::h5createFile(h5_path)
   }
 
@@ -1545,6 +1558,7 @@ setMethod(
     for (i in seq_len(length(object_list))) {
       object_list[[i]] <- .shorten_assay_links_bpcells(object_list[[i]])
     }
+    object@matrix_list <- object_list
   }
   return(object)
 }

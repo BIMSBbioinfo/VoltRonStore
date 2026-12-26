@@ -41,10 +41,5 @@ Suggests:
 Additional_repositories:
     https://bimsbbioinfo.r-universe.dev,
     https://bnprks.r-universe.dev
-Remotes:
-    bnprks/BPCells/r@v0.3.0,
-    BIMSBbioinfo/VoltRon,
-    BIMSBbioinfo/HDF5DataFrame,
-    BIMSBbioinfo/ZarrDataFrame
 Config/roxygen2/version: 8.1.2
 Config/testthat/edition: 3
