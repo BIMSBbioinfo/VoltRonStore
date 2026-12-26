@@ -19,7 +19,7 @@ NULL
 #'
 #' @param object a VoltRon object
 #' @param assay assay name (exp: Assay1) or assay class (exp: Visium, Xenium), see \link[VoltRon]{SampleMetadata}.
-#' @param format the format the object should be written: InMemoryVoltRon (rds only), HDF5VoltRon (h5), or ZarrVoltRon (zarr).
+#' @param format the format the object should be written: InMemoryVoltRon (rds only), HDF5VoltRon (h5), or ZarrVoltRon (zarr). If not specified, the format of the files the object is already saved to is used, or InMemoryVoltRon if the object is not backed by any file.
 #' @param output When saving, the directory will be created if it doesn't already exist. If the directory already exists and no prefix is specified and replace is set to TRUE, then it's replaced with an empty directory.
 #' @param replace When no prefix is specified, should a pre-existing directory be replaced with a new empty one? The content of the pre-existing directory will be lost!
 #' @param chunkdim The dimensions of the chunks to use for writing the assay data to disk.
@@ -46,6 +46,12 @@ saveVoltRon <- function(
     stop("'object' must be a VoltRon object")
   }
 
+  # check format, if it is not specified, it is inferred from the object below
+  format_choices <- c("InMemoryVoltRon", "HDF5VoltRon", "ZarrVoltRon")
+  if (!identical(format, format_choices)) {
+    format <- match.arg(format, format_choices)
+  }
+
   # check if the object was previously saved on disk
   paths <- .get_unique_links(object)
   paths <- unique(vapply(paths, file_path_as_absolute, character(1)))
@@ -63,14 +69,19 @@ saveVoltRon <- function(
         "Object has existing paths and 'output' is not specified, 
               using those instead of the provided 'ondisk_path'"
       )
-      format <- ifelse(grepl(".zarr$", paths), "ZarrVoltRon", "HDF5VoltRon")
+      format <- .infer_format_from_paths(paths)
       output <- base::dirname(paths)
       replace <- FALSE
     }
-  } else {
-    if (length(format) > 1) {
+  }
+
+  # no format is chosen, use the format of the existing paths, if there are any
+  if (length(format) > 1) {
+    if (length(paths) > 0) {
+      format <- .infer_format_from_paths(paths)
+    } else {
       message(
-        "No paths are found in the object, and no format is chosen, 
+        "No paths are found in the object, and no format is chosen,
               saving as rds only!"
       )
       format <- "InMemoryVoltRon"
@@ -150,6 +161,26 @@ saveVoltRon <- function(
 
   # return
   object
+}
+
+#' .infer_format_from_paths
+#'
+#' infer the on-disk format of a VoltRon object from the paths it is backed by.
+#' Zarr stores are directories ending in .zarr and the paths of its arrays are
+#' found inside, e.g. assays.zarr/Assay1/RNA, HDF5 files end in .h5
+#'
+#' @param paths absolute paths the object is backed by
+#'
+#' @noRd
+.infer_format_from_paths <- function(paths) {
+  is_zarr <- grepl("\\.zarr(/|$)", paths)
+  if (any(is_zarr) && !all(is_zarr)) {
+    stop(
+      "The paths of this VoltRon object are in different formats (zarr and ",
+      "non-zarr), please specify the 'format' to save it."
+    )
+  }
+  if (all(is_zarr)) "ZarrVoltRon" else "HDF5VoltRon"
 }
 
 ####

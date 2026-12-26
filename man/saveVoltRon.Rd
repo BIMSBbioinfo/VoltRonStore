@@ -22,7 +22,7 @@ saveVoltRon(
 
 \item{assay}{assay name (exp: Assay1) or assay class (exp: Visium, Xenium), see \link[VoltRon]{SampleMetadata}.}
 
-\item{format}{the format the object should be written: InMemoryVoltRon (rds only), HDF5VoltRon (h5), or ZarrVoltRon (zarr).}
+\item{format}{the format the object should be written: InMemoryVoltRon (rds only), HDF5VoltRon (h5), or ZarrVoltRon (zarr). If not specified, the format of the files the object is already saved to is used, or InMemoryVoltRon if the object is not backed by any file.}
 
 \item{output}{When saving, the directory will be created if it doesn't already exist. If the directory already exists and no prefix is specified and replace is set to TRUE, then it's replaced with an empty directory.}
 
