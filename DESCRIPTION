@@ -1,7 +1,7 @@
 Package: VoltRonStore
 Type: Package
 Title: On-Disk support and dependancies for VoltRon
-Version: 0.1.2
+Version: 0.2.0
 Date: 2025-10-23
 Depends: R (>= 4.6.0)
 Author@R:
@@ -19,23 +19,27 @@ Description: VoltRonStore provides utilities and a resource for installing depen
 License: MIT + file LICENSE
 biocViews:
 Imports:
+    methods,
+    utils,
     VoltRon,
     S4Arrays,
     DelayedArray,
     DelayedMatrixStats,
     BiocParallel,
+    BiocSingular,
     rhdf5,
     Rarr,
-    basilisk,
-    reticulate,
+    ZarrArray,
     BPCells,
     HDF5Array,
     HDF5DataFrame,
     ZarrDataFrame,
     ImageArray
-Remotes:
-    bnprks/BPCells/r@v0.3.0,
-    BIMSBbioinfo/VoltRon,
-    BIMSBbioinfo/HDF5DataFrame,
-    BIMSBbioinfo/ZarrDataFrame
-Config/roxygen2/version: 8.1.0
+Suggests:
+    testthat (>= 3.0.0),
+    ggnewscale
+Additional_repositories:
+    https://bimsbbioinfo.r-universe.dev,
+    https://bnprks.r-universe.dev
+Config/roxygen2/version: 8.1.2
+Config/testthat/edition: 3
