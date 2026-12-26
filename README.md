@@ -6,9 +6,7 @@ On-Disk support and dependencies for [VoltRon](https://github.com/BIMSBbioinfo/V
 
 ### From r-universe
 
-The dependencies that are not on CRAN or Bioconductor (`VoltRon`, `HDF5DataFrame`, `ZarrDataFrame` and `BPCells`) are served by the
-[bimsbbioinfo](https://bimsbbioinfo.r-universe.dev) and [bnprks](https://bnprks.r-universe.dev) universes, so both are needed
-together with the Bioconductor repositories (with R version 4.6.0 or higher):
+You can install for Linux, Windows and MacOS builds via r-universe which you require R version >= 4.6.0:
 
 ``` r
 if (!require("BiocManager", quietly = TRUE))
@@ -32,6 +30,3 @@ if (!require("devtools", quietly = TRUE))
     install.packages("devtools")
 devtools::install_github("BIMSBbioinfo/VoltRonStore")
 ```
-
-The dependencies are resolved from the `Additional_repositories` (the two r-universe repositories above) and
-Bioconductor, as given in the `DESCRIPTION` file.
