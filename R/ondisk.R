@@ -1243,6 +1243,7 @@ writeZarrArrayInVrData <- function(
         object,
         path = zarr_path,
         group = name,
+        codec = "blosc",
         overwrite = TRUE
       )
     }
