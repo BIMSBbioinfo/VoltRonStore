@@ -30,3 +30,13 @@ if (!require("devtools", quietly = TRUE))
     install.packages("devtools")
 devtools::install_github("BIMSBbioinfo/VoltRonStore")
 ```
+
+BPCells is installed from the `companion_tools` branch of [BIMSBbioinfo/BPCells](https://github.com/BIMSBbioinfo/BPCells/tree/companion_tools), which BPCellsZarr needs.
+
+### Zarr stores with BPCells (optional)
+
+With [BPCellsZarr](https://github.com/BIMSBbioinfo/BPCellsZarr) installed, `saveVoltRon(format = "ZarrVoltRon")` writes the feature x observation matrices as BPCells matrices. Without it, or with `feature.vs.obs.engine = "DelayedArray"`, they are written with DelayedArray. To install it as well:
+
+``` r
+devtools::install_github("BIMSBbioinfo/VoltRonStore", dependencies = TRUE)
+```

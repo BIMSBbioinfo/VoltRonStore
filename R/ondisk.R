@@ -26,7 +26,7 @@ NULL
 #' @param level The compression level to use for writing the assay data to disk.
 #' @param as.sparse Whether the dataset (for HDF5 DelayedArray) should be flagged as sparse or not.
 #' @param verbose verbose
-#' @param feature.vs.obs.engine The on-disk method for the manipulating feature x obs matrices: BPCells or DelayedArray
+#' @param feature.vs.obs.engine The on-disk method for the manipulating feature x obs matrices: BPCells or DelayedArray. For ZarrVoltRon, BPCells needs the BPCellsZarr package, DelayedArray is used if it is not installed.
 #'
 #' @export
 saveVoltRon <- function(
@@ -215,9 +215,69 @@ loadVoltRon <- function(dir = "my_se") {
   # load h5/zarr store
   ans <- try(.read_VoltRon(rds_path), silent = TRUE)
   if (inherits(ans, "try-error")) {
+    .stop_if_missing_packages(rds_path)
     stop_if_bad_dir(dir, prefix = "")
   }
   ans
+}
+
+#' .stop_if_missing_packages
+#'
+#' an object holds matrices whose classes come from packages that may not be
+#' installed, e.g. BPCellsZarr for BPCells matrices in Zarr stores. Say which,
+#' instead of failing to read the object.
+#'
+#' @noRd
+.stop_if_missing_packages <- function(rds_path) {
+  object <- try(readRDS(rds_path), silent = TRUE)
+  if (inherits(object, "try-error")) {
+    return(invisible())
+  }
+  pkgs <- .class_packages(object)
+  missing <- pkgs[!vapply(pkgs, .is_installed, logical(1))]
+  if (length(missing) > 0) {
+    stop(
+      "The VoltRon object in \"",
+      rds_path,
+      "\" needs ",
+      paste(missing, collapse = ", "),
+      ", please install ",
+      ifelse(length(missing) > 1, "them", "it"),
+      " to load the object",
+      call. = FALSE
+    )
+  }
+  invisible()
+}
+
+#' .class_packages
+#'
+#' the packages of the S4 classes found in an object
+#'
+#' @noRd
+.class_packages <- function(x) {
+  pkgs <- new.env()
+  walk <- function(x) {
+    pkg <- attr(class(x), "package")
+    if (is.character(pkg) && length(pkg) == 1L) {
+      assign(pkg, TRUE, envir = pkgs)
+    }
+    if (isS4(x) && !is.environment(x)) {
+      for (a in attributes(x)) walk(a)
+    }
+    if (is.list(x)) {
+      for (el in x) walk(el)
+    }
+  }
+  walk(x)
+  setdiff(ls(pkgs, all.names = TRUE), ".GlobalEnv")
+}
+
+#' .is_installed
+#'
+#' @noRd
+.is_installed <- function(pkg) {
+  requireNamespace(pkg, quietly = TRUE)
 }
 
 ####
@@ -314,8 +374,14 @@ loadVoltRon <- function(dir = "my_se") {
       feature.vs.obs.engine
     )
   } else if (format == "ZarrVoltRon") {
-    if (feature.vs.obs.engine == "BPCells") {
-      message("BPCells-backend for Zarr store are currently unavailable")
+    # BPCells matrices are written to zarr by BPCellsZarr, which is optional
+    if (feature.vs.obs.engine == "BPCells" && !.bpcellszarr_available()) {
+      message(
+        "The 'BPCells' engine needs BPCellsZarr with write_matrix_zarr() for ",
+        "Zarr stores, which is not installed. Writing the feature x ",
+        "observation matrices with 'DelayedArray' instead."
+      )
+      feature.vs.obs.engine <- "DelayedArray"
     }
     object <- write_zarr_samples(
       object,
@@ -325,7 +391,8 @@ loadVoltRon <- function(dir = "my_se") {
       level,
       as.sparse,
       verbose,
-      replace
+      replace,
+      feature.vs.obs.engine
     )
   } else {
     stop("'format' should be either 'HDF5VoltRon' or 'ZarrVoltRon'")
@@ -886,7 +953,8 @@ write_zarr_samples <- function(
   level,
   as.sparse,
   verbose,
-  replace
+  replace,
+  feature.vs.obs.engine = "BPCells"
 ) {
   # sample metadata
   sample_metadata <- SampleMetadata(object)
@@ -933,7 +1001,8 @@ write_zarr_samples <- function(
       as.sparse = as.sparse,
       with.dimnames = TRUE,
       verbose = verbose,
-      replace = replace
+      replace = replace,
+      feature.vs.obs.engine = feature.vs.obs.engine
     )
 
     # get image data and write
@@ -1054,8 +1123,29 @@ writeZarrArrayInVrData <- function(
   as.sparse,
   with.dimnames = FALSE,
   verbose,
-  replace = FALSE
+  replace = FALSE,
+  feature.vs.obs.engine = "BPCells"
 ) {
+  # write a feature x observation matrix unless it is already in the store
+  write_data <- function(a, group, what) {
+    if (.is_in_zarr_store(a, zarr_path) && !replace) {
+      return(a)
+    }
+    if (verbose) {
+      message("Writing '", vrAssayNames(object), "' ", what)
+    }
+    .writeZarr(
+      object = a,
+      zarr_path = zarr_path,
+      name = group,
+      chunkdim = chunkdim,
+      level = level,
+      features = vrFeatures(object),
+      spatialpoints = vrSpatialPoints(object),
+      feature.vs.obs.engine = feature.vs.obs.engine
+    )
+  }
+
   # check if there is a data or rawdata slot in assay object
   catch_connect1 <- try(slot(object, name = "data"), silent = TRUE)
   catch_connect2 <- try(slot(object, name = "rawdata"), silent = TRUE)
@@ -1067,130 +1157,134 @@ writeZarrArrayInVrData <- function(
     feature_types <- vrFeatureTypeNames(object)
     for (feat in feature_types) {
       # raw data
-      a <- vrData(object, feat_type = feat, norm = FALSE)
-      if (!inherits(a, "DelayedArray") || replace) {
-        if (verbose) {
-          message("Writing '", vrAssayNames(object), "' data")
-        }
-        if (is.null(chunkdim)) {
-          chunkdim <- vapply(dim(a), function(x) min(x, 1000), numeric(1))
-        }
-        if (nrow(a) > 0) {
-          if (!is.array(a)) {
-            a <- as.array(a)
-          }
-          a <- ZarrArray::writeZarrArray(
-            a,
-            zarr_path = file.path(zarr_path, paste0(name, "/", feat)),
-            chunkdim = chunkdim
-          )
-        } else {
-          a <- DelayedArray::DelayedArray(a)
-        }
-
-        # Rarr::ZarrArray doesnt have rownames or colnames
-        rownames(a) <- vrFeatures(object)
-        colnames(a) <- vrSpatialPoints(object)
-
-        object@data[[feat]] <- a
-      }
+      object@data[[feat]] <- write_data(
+        vrData(object, feat_type = feat, norm = FALSE),
+        group = paste0(name, "/", feat),
+        what = paste0(feat, " data")
+      )
 
       # normalized data
-      a <- vrData(object, feat_type = feat, norm = TRUE)
-      if (!inherits(a, "DelayedArray") || replace) {
-        if (verbose) {
-          message("Writing '", vrAssayNames(object), "' normalized data")
-        }
-        if (is.null(chunkdim)) {
-          chunkdim <- vapply(dim(a), function(x) min(x, 1000), numeric(1))
-        }
-        if (nrow(a) > 0) {
-          if (!is.array(a)) {
-            a <- as.array(a)
-          }
-          a <- ZarrArray::writeZarrArray(
-            a,
-            zarr_path = file.path(
-              zarr_path,
-              paste0(name, "/", feat, "_norm")
-            ),
-            chunkdim = chunkdim
-          )
-        } else {
-          a <- DelayedArray::DelayedArray(a)
-        }
-
-        # Rarr::ZarrArray doesnt have rownames or colnames
-        rownames(a) <- vrFeatures(object)
-        colnames(a) <- vrSpatialPoints(object)
-
-        object@data[[paste0(feat, "_norm")]] <- a
-      }
+      object@data[[paste0(feat, "_norm")]] <- write_data(
+        vrData(object, feat_type = feat, norm = TRUE),
+        group = paste0(name, "/", feat, "_norm"),
+        what = paste0("normalized ", feat, " data")
+      )
     }
   } else if (
     !is(catch_connect2, 'try-error') &&
       !methods::is(catch_connect2, 'error')
   ) {
     # raw data
-    a <- vrData(object, norm = FALSE)
-    if (!inherits(a, "DelayedArray") || replace) {
-      if (verbose) {
-        message("Writing '", vrAssayNames(object), "' data")
-      }
-      if (is.null(chunkdim)) {
-        chunkdim <- vapply(dim(a), function(x) min(x, 1000), numeric(1))
-      }
-      if (nrow(a) > 0) {
-        if (!is.array(a)) {
-          a <- as.array(a)
-        }
-        a <- ZarrArray::writeZarrArray(
-          a,
-          zarr_path = file.path(zarr_path, paste0(name, "/rawdata")),
-          chunkdim = chunkdim
-        )
-      } else {
-        a <- DelayedArray::DelayedArray(a)
-      }
-
-      # Rarr::ZarrArray doesnt have rownames or colnames
-      rownames(a) <- vrFeatures(object)
-      colnames(a) <- vrSpatialPoints(object)
-
-      object@rawdata <- a
-    }
+    object@rawdata <- write_data(
+      vrData(object, norm = FALSE),
+      group = paste0(name, "/rawdata"),
+      what = "data"
+    )
 
     # normalized data
-    a <- vrData(object, norm = TRUE)
-    if (!inherits(a, "DelayedArray") || replace) {
-      if (verbose) {
-        message("Writing '", vrAssayNames(object), "' normalized data")
-      }
-      if (is.null(chunkdim)) {
-        chunkdim <- vapply(dim(a), function(x) min(x, 1000), numeric(1))
-      }
-      if (nrow(a) > 0) {
-        if (!is.array(a)) {
-          a <- as.array(a)
-        }
-        a <- ZarrArray::writeZarrArray(
-          a,
-          zarr_path = file.path(zarr_path, paste0(name, "/normdata")),
-          chunkdim = chunkdim
-        )
-      } else {
-        a <- DelayedArray::DelayedArray(a)
-      }
-
-      # Rarr::ZarrArray doesnt have rownames or colnames
-      rownames(a) <- vrFeatures(object)
-      colnames(a) <- vrSpatialPoints(object)
-
-      object@normdata <- a
-    }
+    object@normdata <- write_data(
+      vrData(object, norm = TRUE),
+      group = paste0(name, "/normdata"),
+      what = "normalized data"
+    )
   }
 
   return(object)
+}
+
+#' .is_in_zarr_store
+#'
+#' is the matrix already stored in the zarr store, so that it need not be
+#' written again: DelayedArray matrices, as before, and BPCells matrices that
+#' read from this store
+#'
+#' @noRd
+.is_in_zarr_store <- function(x, zarr_path) {
+  if (inherits(x, "DelayedArray")) {
+    return(TRUE)
+  }
+  if (inherits(x, "IterableMatrix")) {
+    paths <- getIterableMatrixPath(x)
+    store <- normalizePath(zarr_path, winslash = "/", mustWork = FALSE)
+    return(length(paths) > 0 && all(paths == store))
+  }
+  FALSE
+}
+
+#' .writeZarr
+#'
+#' write a feature x observation matrix to a zarr store, as a BPCells matrix
+#' (with BPCellsZarr) or as a ZarrArray
+#'
+#' @noRd
+.writeZarr <- function(
+  object,
+  zarr_path,
+  name,
+  chunkdim,
+  level,
+  features = NULL,
+  spatialpoints = NULL,
+  feature.vs.obs.engine = "BPCells"
+) {
+  if (feature.vs.obs.engine == "BPCells") {
+    if (!.bpcellszarr_available()) {
+      stop(
+        "The 'BPCells' engine needs BPCellsZarr with write_matrix_zarr() ",
+        "for Zarr stores, please install it or use the 'DelayedArray' engine"
+      )
+    }
+    if (!inherits(object, c("IterableMatrix", "dgCMatrix"))) {
+      object <- as(object, "dgCMatrix")
+    }
+    # save only when the data is non zero length
+    if (nrow(object) > 0) {
+      object <- BPCellsZarr::write_matrix_zarr(
+        object,
+        path = zarr_path,
+        group = name,
+        overwrite = TRUE
+      )
+    }
+  } else if (feature.vs.obs.engine == "DelayedArray") {
+    if (nrow(object) > 0) {
+      if (is.null(chunkdim)) {
+        chunkdim <- vapply(dim(object), function(x) min(x, 1000), numeric(1))
+      }
+      if (!is.array(object)) {
+        object <- as.array(object)
+      }
+      object <- ZarrArray::writeZarrArray(
+        object,
+        zarr_path = file.path(zarr_path, name),
+        chunkdim = chunkdim
+      )
+    } else {
+      object <- DelayedArray::DelayedArray(object)
+    }
+
+    # Rarr::ZarrArray doesnt have rownames or colnames
+    rownames(object) <- features
+    colnames(object) <- spatialpoints
+  } else {
+    stop(
+      "Unrecognized on-disk backed approach, please use
+         either 'BPCells' or 'DelayedArray'"
+    )
+  }
+
+  return(object)
+}
+
+#' .bpcellszarr_available
+#'
+#' BPCellsZarr is suggested, it writes BPCells matrices to zarr stores, from
+#' the version that has write_matrix_zarr()
+#'
+#' @noRd
+.bpcellszarr_available <- function() {
+  .is_installed("BPCellsZarr") &&
+    "write_matrix_zarr" %in% getNamespaceExports("BPCellsZarr")
 }
 
 #' writeZarrArrayInImage
