@@ -40,8 +40,7 @@ Suggests:
     ggnewscale,
     BPCellsZarr
 Remotes:
-    BIMSBbioinfo/BPCells/r@companion_tools,
-    BIMSBbioinfo/BPCellsZarr
+    BIMSBbioinfo/BPCells/r@companion_tools
 Additional_repositories:
     https://bimsbbioinfo.r-universe.dev,
     https://bnprks.r-universe.dev

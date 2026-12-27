@@ -253,7 +253,7 @@ test_that("without BPCellsZarr, Zarr stores are written with DelayedArray", {
   expect_message(
     xenium_data2 <- save_ondisk(xenium_data,
                                 list(format = "ZarrVoltRon", engine = "BPCells")),
-    "needs BPCellsZarr"
+    "needs BPCellsZarr.*r-universe"
   )
   expect_true(inherits(vrData(xenium_data2, norm = FALSE), "DelayedArray"))
 })
@@ -270,5 +270,5 @@ test_that("loading BPCells matrices of Zarr stores without BPCellsZarr says so",
   expect_contains(.class_packages(readRDS(rds_path)), "BPCellsZarr")
 
   local_mocked_bindings(.is_installed = function(pkg) pkg != "BPCellsZarr")
-  expect_error(.stop_if_missing_packages(rds_path), "needs BPCellsZarr")
+  expect_error(.stop_if_missing_packages(rds_path), "needs BPCellsZarr.*r-universe")
 })

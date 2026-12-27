@@ -244,6 +244,7 @@ loadVoltRon <- function(dir = "my_se") {
       ", please install ",
       ifelse(length(missing) > 1, "them", "it"),
       " to load the object",
+      if ("BPCellsZarr" %in% missing) paste0(". ", .bpcellszarr_install()),
       call. = FALSE
     )
   }
@@ -378,8 +379,8 @@ loadVoltRon <- function(dir = "my_se") {
     if (feature.vs.obs.engine == "BPCells" && !.bpcellszarr_available()) {
       message(
         "The 'BPCells' engine needs BPCellsZarr with write_matrix_zarr() for ",
-        "Zarr stores, which is not installed. Writing the feature x ",
-        "observation matrices with 'DelayedArray' instead."
+        "Zarr stores, which is not installed. ", .bpcellszarr_install(), ". ",
+        "Writing the feature x observation matrices with 'DelayedArray' instead."
       )
       feature.vs.obs.engine <- "DelayedArray"
     }
@@ -1231,7 +1232,8 @@ writeZarrArrayInVrData <- function(
     if (!.bpcellszarr_available()) {
       stop(
         "The 'BPCells' engine needs BPCellsZarr with write_matrix_zarr() ",
-        "for Zarr stores, please install it or use the 'DelayedArray' engine"
+        "for Zarr stores. ", .bpcellszarr_install(),
+        ", or use the 'DelayedArray' engine"
       )
     }
     if (!inherits(object, c("IterableMatrix", "dgCMatrix"))) {
@@ -1286,6 +1288,18 @@ writeZarrArrayInVrData <- function(
 .bpcellszarr_available <- function() {
   .is_installed("BPCellsZarr") &&
     "write_matrix_zarr" %in% getNamespaceExports("BPCellsZarr")
+}
+
+#' .bpcellszarr_install
+#'
+#' how to install BPCellsZarr, from the BIMSBbioinfo r-universe
+#'
+#' @noRd
+.bpcellszarr_install <- function() {
+  paste0(
+    "Install it from r-universe with install.packages(\"BPCellsZarr\", ",
+    "repos = c(\"https://bimsbbioinfo.r-universe.dev\", getOption(\"repos\")))"
+  )
 }
 
 #' writeZarrArrayInImage
