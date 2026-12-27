@@ -21,7 +21,7 @@ biocViews:
 Imports:
     methods,
     utils,
-    VoltRon,
+    VoltRon (>= 0.4.1),
     S4Arrays,
     DelayedArray,
     DelayedMatrixStats,

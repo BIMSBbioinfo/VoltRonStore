@@ -4,7 +4,11 @@ export(loadVoltRon)
 export(open_zarr)
 export(saveVoltRon)
 export(zarrcreateGroup)
+exportMethods(LogNorm)
+exportMethods(getDivideSweep)
+exportMethods(getMaxCount)
 exportMethods(getPCA)
+exportMethods(getVstData)
 exportMethods(normalizeData)
 import(BPCells)
 import(VoltRon)
@@ -19,6 +23,11 @@ importFrom(DelayedArray,
   path,
   seedApply
 )
+importFrom(DelayedMatrixStats,
+  rowMeans2,
+  rowSums2,
+  rowVars
+)
 importFrom(HDF5Array,
   writeHDF5Array,
   writeTENxMatrix
@@ -29,7 +38,11 @@ importFrom(HDF5DataFrame,
 )
 importFrom(ImageArray,writeImageArray)
 importFrom(VoltRon,
+  LogNorm,
+  getDivideSweep,
+  getMaxCount,
   getPCA,
+  getVstData,
   normalizeData
 )
 importFrom(ZarrArray,writeZarrArray)
