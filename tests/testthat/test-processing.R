@@ -56,9 +56,8 @@ test_that("getVstData for on-disk matrices", {
   expect_named(vst, c("mean", "var"))
   expect_equal(vst, expected, ignore_attr = TRUE)
 
-  # DelayedArray, HDF5Array and ZarrArray
-  .skip_if_no_delayedmatrixstats()
-  for (nm in c("DelayedArray", "HDF5Array", "ZarrArray")) {
+  # DelayedArray, HDF5Array and ZarrArray, with scrapper
+  for (nm in c("DelayedArray", "HDF5Array", "ZarrArray", "ZarrSparseMatrix")) {
     vst <- getVstData(backends[[nm]])
     expect_named(vst, c("mean", "var"))
     expect_equal(vst, expected, ignore_attr = TRUE, info = nm)
@@ -75,9 +74,8 @@ test_that("getMaxCount for on-disk matrices", {
   # BPCells
   expect_equal(getMaxCount(backends$BPCells, 3), expected, ignore_attr = TRUE)
 
-  # DelayedArray, HDF5Array and ZarrArray
-  .skip_if_no_delayedmatrixstats()
-  for (nm in c("DelayedArray", "HDF5Array", "ZarrArray")) {
+  # DelayedArray, HDF5Array and ZarrArray, with beachmat
+  for (nm in c("DelayedArray", "HDF5Array", "ZarrArray", "ZarrSparseMatrix")) {
     expect_equal(
       getMaxCount(backends[[nm]], 3),
       expected,
@@ -85,4 +83,33 @@ test_that("getMaxCount for on-disk matrices", {
       info = nm
     )
   }
+})
+
+test_that("getPCA for on-disk matrices", {
+  # without the features without counts, they have no variance
+  m <- .counts()[-(1:5), ]
+  expected <- getPCA(t(m), dims = 5)
+
+  # observations x features, as VoltRon gives them
+  backends <- .backends(m)
+  for (nm in c("DelayedArray", "HDF5Array", "ZarrArray", "ZarrSparseMatrix")) {
+    pca <- getPCA(t(backends[[nm]]), dims = 5)
+    expect_equal(colnames(pca), colnames(expected), info = nm)
+    # the same components, up to their signs
+    expect_equal(abs(cor(pca, expected))[cbind(1:5, 1:5)], rep(1, 5), info = nm)
+  }
+})
+
+test_that("Zarr-backed matrices without beachmat.zarr say how to install it", {
+  m <- .counts()
+  backends <- .backends(m)
+  local_mocked_bindings(.is_installed = function(pkg) pkg != "beachmat.zarr")
+
+  for (nm in c("ZarrArray", "ZarrSparseMatrix")) {
+    normdata <- LogNorm(backends[[nm]], colSums(m), 10000)
+    expect_true(.is_zarr_backed(normdata), info = nm)
+    expect_message(getVstData(backends[[nm]]), "beachmat.zarr.*r-universe")
+  }
+  expect_false(.is_zarr_backed(backends$HDF5Array))
+  expect_no_message(getVstData(backends$HDF5Array), message = "beachmat.zarr")
 })

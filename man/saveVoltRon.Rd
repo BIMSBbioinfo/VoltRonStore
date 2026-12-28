@@ -12,7 +12,7 @@ saveVoltRon(
   replace = FALSE,
   chunkdim = NULL,
   level = NULL,
-  as.sparse = FALSE,
+  as.sparse = TRUE,
   verbose = TRUE,
   feature.vs.obs.engine = "BPCells"
 )
@@ -32,7 +32,7 @@ saveVoltRon(
 
 \item{level}{The compression level to use for writing the assay data to disk.}
 
-\item{as.sparse}{Whether the dataset (for HDF5 DelayedArray) should be flagged as sparse or not.}
+\item{as.sparse}{Whether the feature x observation matrices written with the DelayedArray engine are sparse (TENxMatrix for HDF5VoltRon, ZarrSparseMatrix for ZarrVoltRon) or dense.}
 
 \item{verbose}{verbose}
 

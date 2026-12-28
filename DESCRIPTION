@@ -24,12 +24,11 @@ Imports:
     VoltRon (>= 0.4.1),
     S4Arrays,
     DelayedArray,
-    DelayedMatrixStats,
-    BiocParallel,
-    BiocSingular,
+    beachmat,
+    scrapper,
     rhdf5,
     Rarr,
-    ZarrArray,
+    ZarrArray (>= 1.2.0),
     BPCells,
     HDF5Array,
     HDF5DataFrame,
@@ -38,7 +37,8 @@ Imports:
 Suggests:
     testthat (>= 3.0.0),
     ggnewscale,
-    BPCellsZarr
+    BPCellsZarr,
+    beachmat.zarr
 Remotes:
     BIMSBbioinfo/BPCells/r@companion_tools
 Additional_repositories:
