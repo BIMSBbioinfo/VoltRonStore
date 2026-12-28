@@ -37,7 +37,10 @@ Imports:
     ImageArray
 Suggests:
     testthat (>= 3.0.0),
-    ggnewscale
+    ggnewscale,
+    BPCellsZarr
+Remotes:
+    BIMSBbioinfo/BPCells/r@companion_tools
 Additional_repositories:
     https://bimsbbioinfo.r-universe.dev,
     https://bnprks.r-universe.dev

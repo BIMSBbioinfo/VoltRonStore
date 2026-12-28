@@ -36,7 +36,7 @@ saveVoltRon(
 
 \item{verbose}{verbose}
 
-\item{feature.vs.obs.engine}{The on-disk method for the manipulating feature x obs matrices: BPCells or DelayedArray}
+\item{feature.vs.obs.engine}{The on-disk method for the manipulating feature x obs matrices: BPCells or DelayedArray. For ZarrVoltRon, BPCells needs the BPCellsZarr package, DelayedArray is used if it is not installed.}
 }
 \description{
 save VoltRon object in memory or on disk
