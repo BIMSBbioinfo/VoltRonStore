@@ -24,7 +24,7 @@ Imports:
     VoltRon (>= 0.4.1),
     S4Arrays,
     DelayedArray,
-    DelayedMatrixStats,
+    beachmat,
     scrapper,
     rhdf5,
     Rarr,

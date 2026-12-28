@@ -39,12 +39,3 @@
   }
   as.matrix(x)
 }
-
-# DelayedMatrixStats might not be loadable (e.g. out of sync with
-# DelayedArray in Bioconductor devel)
-.skip_if_no_delayedmatrixstats <- function() {
-  testthat::skip_if_not(
-    requireNamespace("DelayedMatrixStats", quietly = TRUE),
-    "DelayedMatrixStats cannot be loaded"
-  )
-}

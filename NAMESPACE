@@ -18,7 +18,6 @@ importFrom(DelayedArray,
   path,
   seedApply
 )
-importFrom(DelayedMatrixStats,rowSums2)
 importFrom(HDF5Array,
   writeHDF5Array,
   writeTENxMatrix
@@ -38,6 +37,11 @@ importFrom(VoltRon,
 )
 importFrom(ZarrArray,writeZarrArray)
 importFrom(ZarrDataFrame,ZarrDataFrame)
+importFrom(beachmat,
+  initializeCpp,
+  tatami.compare,
+  tatami.row.sums
+)
 importFrom(methods,
   "slot<-",
   as,

@@ -5,9 +5,9 @@
 #' @importFrom VoltRon normalizeData
 #' @importFrom VoltRon getPCA
 #' @importFrom VoltRon LogNorm getDivideSweep getVstData getMaxCount
-#' @importFrom DelayedMatrixStats rowSums2
+#' @importFrom beachmat initializeCpp tatami.compare tatami.row.sums
 #' @importFrom scrapper normalizeCounts computeRnaQcMetrics modelGeneVariances
-#' runPca
+#' @importFrom scrapper runPca
 #' @importClassesFrom S4Arrays Array
 #' @import BPCells
 #' @import VoltRon
@@ -65,10 +65,14 @@
 }
 
 .LogNormArray <- function(rawdata, coldepth, sizefactor) {
-  # log(x / coldepth * sizefactor + 1), delayed
+  # log(x / coldepth * sizefactor + 1), delayed. Observations without counts
+  # stay 0, as in memory, a zero size factor would give NaN (and an error when
+  # the matrix is read as sparse)
+  size.factors <- coldepth / sizefactor
+  size.factors[size.factors == 0] <- 1
   scrapper::normalizeCounts(
     rawdata,
-    size.factors = coldepth / sizefactor,
+    size.factors = size.factors,
     log.base = exp(1)
   )
 }
@@ -134,8 +138,15 @@ setMethod("getVstData", "Array", .getVstDataArray)
 }
 
 .getMaxCountArray <- function(rawdata, max.count) {
-  rawdata <- rawdata > max.count
-  which(DelayedMatrixStats::rowSums2(rawdata) > 0)
+  .load_beachmat_zarr(rawdata)
+  above <- beachmat::tatami.compare(
+    beachmat::initializeCpp(rawdata),
+    op = ">",
+    val = max.count,
+    by.row = TRUE,
+    right = TRUE
+  )
+  which(beachmat::tatami.row.sums(above, num.threads = 1) > 0)
 }
 
 #' @export
