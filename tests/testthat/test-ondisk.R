@@ -133,10 +133,11 @@ test_that("normalization", {
     as_dgc(vrData(normalizeData(save_ondisk(xenium_data, cfg)), norm = TRUE))
   })
 
-  # BPCells gives the in-memory result, HDF5 and Zarr agree for each engine
-  # TODO: DelayedArray gives NaN for cells without counts (20665_Assay1),
-  # in-memory and BPCells give 0
-  expect_equal(results[["HDF5 with BPCells"]], normdata)
+  # each gives the in-memory result, also for the cell without counts
+  # (20665_Assay1), HDF5 and Zarr agree for each engine
+  for (name in names(results)) {
+    expect_equal(results[[name]], normdata, info = name)
+  }
   expect_formats_agree(results)
 })
 

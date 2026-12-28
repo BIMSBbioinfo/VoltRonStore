@@ -13,20 +13,10 @@ exportMethods(normalizeData)
 import(BPCells)
 import(VoltRon)
 importClassesFrom(S4Arrays,Array)
-importFrom(BiocParallel,MulticoreParam)
-importFrom(BiocSingular,
-  FastAutoParam,
-  runPCA
-)
 importFrom(DelayedArray,
   DelayedArray,
   path,
   seedApply
-)
-importFrom(DelayedMatrixStats,
-  rowMeans2,
-  rowSums2,
-  rowVars
 )
 importFrom(HDF5Array,
   writeHDF5Array,
@@ -47,6 +37,11 @@ importFrom(VoltRon,
 )
 importFrom(ZarrArray,writeZarrArray)
 importFrom(ZarrDataFrame,ZarrDataFrame)
+importFrom(beachmat,
+  initializeCpp,
+  tatami.compare,
+  tatami.row.sums
+)
 importFrom(methods,
   "slot<-",
   as,
@@ -62,5 +57,11 @@ importFrom(rhdf5,
   H5Lexists,
   h5createFile,
   h5createGroup
+)
+importFrom(scrapper,
+  computeRnaQcMetrics,
+  modelGeneVariances,
+  normalizeCounts,
+  runPca
 )
 importFrom(utils,head)

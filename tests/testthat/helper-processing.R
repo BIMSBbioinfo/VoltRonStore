@@ -22,6 +22,13 @@
       DelayedArray::DelayedArray(m),
       zarr_path = tempfile(fileext = ".zarr"),
       chunkdim = c(50, 30)
+    ),
+    ZarrSparseMatrix = ZarrArray::writeZarrSparseMatrix(
+      m,
+      zarr_store = tempfile(fileext = ".zarr"),
+      group = "counts",
+      sparse.layout = "csc",
+      verbose = FALSE
     )
   )
 }
@@ -31,13 +38,4 @@
     x <- as(x, "dgCMatrix")
   }
   as.matrix(x)
-}
-
-# DelayedMatrixStats might not be loadable (e.g. out of sync with
-# DelayedArray in Bioconductor devel)
-.skip_if_no_delayedmatrixstats <- function() {
-  testthat::skip_if_not(
-    requireNamespace("DelayedMatrixStats", quietly = TRUE),
-    "DelayedMatrixStats cannot be loaded"
-  )
 }
