@@ -6,7 +6,7 @@
 #' @importFrom ImageArray writeImageArray
 #' @importFrom ZarrArray writeZarrArray
 #' @importFrom ZarrDataFrame ZarrDataFrame
-#' @importFrom rhdf5 H5close H5Fopen H5Lexists h5createFile h5createGroup
+#' @importFrom rhdf5 H5Fclose H5Fopen H5Lexists h5createFile h5createGroup
 NULL
 
 ####
@@ -2194,7 +2194,7 @@ validate_absolute_path <- function(path, what = "'path'") {
 
 h5Gexists <- function(file, group) {
   loc = rhdf5::H5Fopen(file)
-  on.exit(rhdf5::H5close())
+  on.exit(rhdf5::H5Fclose(loc))
   if (is.character(group)) {
     return(rhdf5::H5Lexists(loc, group))
   } else {
@@ -2204,7 +2204,7 @@ h5Gexists <- function(file, group) {
 
 h5Dexists <- function(file, dataset) {
   loc = rhdf5::H5Fopen(file)
-  on.exit(rhdf5::H5close())
+  on.exit(rhdf5::H5Fclose(loc))
   if (is.character(dataset)) {
     return(rhdf5::H5Lexists(loc, dataset))
   } else {
