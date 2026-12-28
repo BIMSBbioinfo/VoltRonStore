@@ -5,9 +5,9 @@
 #' @importFrom VoltRon normalizeData
 #' @importFrom VoltRon getPCA
 #' @importFrom VoltRon LogNorm getDivideSweep getVstData getMaxCount
-#' @importFrom DelayedMatrixStats rowMeans2 rowVars rowSums2
-#' @importFrom BiocParallel MulticoreParam
-#' @importFrom BiocSingular runPCA FastAutoParam
+#' @importFrom DelayedMatrixStats rowSums2
+#' @importFrom scrapper normalizeCounts computeRnaQcMetrics modelGeneVariances
+#' runPca
 #' @importClassesFrom S4Arrays Array
 #' @import BPCells
 #' @import VoltRon
@@ -30,7 +30,7 @@
   
   # normalization method
   if (method == "LogNorm") {
-    normdata <- LogNorm(object, colSums(object), sizefactor)
+    normdata <- LogNorm(object, .col_sums(object), sizefactor)
   } else if (method == "Q3Norm") {
     qs <- getColQuantiles(object, desiredQuantile)
     normdata <- getDivideSweep(object, qs / exp(mean(log(qs))))
@@ -65,8 +65,21 @@
 }
 
 .LogNormArray <- function(rawdata, coldepth, sizefactor) {
-  normdata <- t(t(rawdata) / coldepth)
-  log(normdata * sizefactor + 1)
+  # log(x / coldepth * sizefactor + 1), delayed
+  scrapper::normalizeCounts(
+    rawdata,
+    size.factors = coldepth / sizefactor,
+    log.base = exp(1)
+  )
+}
+
+# column sums, with scrapper for DelayedArray matrices
+.col_sums <- function(object) {
+  if (is(object, "IterableMatrix")) {
+    return(colSums(object))
+  }
+  .load_beachmat_zarr(object)
+  scrapper::computeRnaQcMetrics(object, subsets = list())$sum
 }
 
 #' @export
@@ -100,9 +113,13 @@ setMethod("getDivideSweep", "Array", .getDivideSweepArray)
 }
 
 .getVstDataArray <- function(rawdata) {
-  mean_data <- DelayedMatrixStats::rowMeans2(rawdata)
-  var_data <- DelayedMatrixStats::rowVars(rawdata)
-  data.frame(mean = mean_data, var = var_data)
+  .load_beachmat_zarr(rawdata)
+  stats <- scrapper::modelGeneVariances(rawdata, fit.trend = FALSE)$statistics
+  data.frame(
+    mean = stats$means,
+    var = stats$variances,
+    row.names = rownames(rawdata)
+  )
 }
 
 #' @export
@@ -184,35 +201,58 @@ setMethod("getPCA",
     data.type = "norm",
     seed = 1
 ) {
-  set.seed(seed)
-  
-  # Compute PCA
-  # # transpose because (Delayed)Array and regular matrices needs it.
-  # object <- t(object)
-  
-  if (n.workers > 1) {
-    pr.data <- BiocSingular::runPCA(
-      object,
-      rank = dims,
-      scale = TRUE,
-      center = TRUE,
-      BPPARAM = BiocParallel::MulticoreParam(n.workers),
-      BSPARAM = BiocSingular::FastAutoParam()
-    )$x
-  } else {
-    pr.data <- BiocSingular::runPCA(
-      object,
-      rank = dims,
-      scale = TRUE,
-      center = TRUE,
-      BSPARAM = BiocSingular::FastAutoParam()
-    )$x
-  }
-  
+  .load_beachmat_zarr(object)
+
+  # Compute PCA, object is observations x features, scrapper takes
+  # features x observations
+  pca <- scrapper::runPca(
+    t(object),
+    number = dims,
+    scale = TRUE,
+    seed = seed,
+    num.threads = n.workers
+  )
+  pr.data <- t(pca$components)
+
   # Label and save
-  colnames(pr.data) <- paste0("PC", seq_len(dims))
-  
+  dimnames(pr.data) <- list(rownames(object), paste0("PC", seq_len(dims)))
+
   return(pr.data)
+}
+
+####
+# beachmat.zarr ####
+####
+
+#' .load_beachmat_zarr
+#'
+#' scrapper reads Zarr-backed matrices with beachmat.zarr, which is suggested,
+#' loading it registers its methods. Without it, matrices are read in blocks.
+#'
+#' @noRd
+.load_beachmat_zarr <- function(x) {
+  if (.is_zarr_backed(x) && !.is_installed("beachmat.zarr")) {
+    message(
+      "Zarr-backed matrices are processed faster with beachmat.zarr, ",
+      "which is not installed. ", .runiverse_install("beachmat.zarr")
+    )
+  }
+  invisible()
+}
+
+#' .is_zarr_backed
+#'
+#' does a DelayedArray read from a Zarr store, also through the normalized
+#' matrices of scrapper
+#'
+#' @noRd
+.is_zarr_backed <- function(x) {
+  any(unlist(DelayedArray::seedApply(x, function(s) {
+    if (is(s, "LogNormalizedMatrixSeed")) {
+      return(.is_zarr_backed(s@seed))
+    }
+    is(s, "ZarrArraySeed") || is(s, "ZarrSparseMatrixSeed")
+  })))
 }
 
 #' @export

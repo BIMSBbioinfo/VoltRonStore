@@ -22,6 +22,13 @@
       DelayedArray::DelayedArray(m),
       zarr_path = tempfile(fileext = ".zarr"),
       chunkdim = c(50, 30)
+    ),
+    ZarrSparseMatrix = ZarrArray::writeZarrSparseMatrix(
+      m,
+      zarr_store = tempfile(fileext = ".zarr"),
+      group = "counts",
+      sparse.layout = "csc",
+      verbose = FALSE
     )
   )
 }

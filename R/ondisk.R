@@ -24,7 +24,7 @@ NULL
 #' @param replace When no prefix is specified, should a pre-existing directory be replaced with a new empty one? The content of the pre-existing directory will be lost!
 #' @param chunkdim The dimensions of the chunks to use for writing the assay data to disk.
 #' @param level The compression level to use for writing the assay data to disk.
-#' @param as.sparse Whether the dataset (for HDF5 DelayedArray) should be flagged as sparse or not.
+#' @param as.sparse Whether the feature x observation matrices written with the DelayedArray engine are sparse (TENxMatrix for HDF5VoltRon, ZarrSparseMatrix for ZarrVoltRon) or dense.
 #' @param verbose verbose
 #' @param feature.vs.obs.engine The on-disk method for the manipulating feature x obs matrices: BPCells or DelayedArray. For ZarrVoltRon, BPCells needs the BPCellsZarr package, DelayedArray is used if it is not installed.
 #'
@@ -37,7 +37,7 @@ saveVoltRon <- function(
   replace = FALSE,
   chunkdim = NULL,
   level = NULL,
-  as.sparse = FALSE,
+  as.sparse = TRUE,
   verbose = TRUE,
   feature.vs.obs.engine = "BPCells"
 ) {
@@ -244,7 +244,9 @@ loadVoltRon <- function(dir = "my_se") {
       ", please install ",
       ifelse(length(missing) > 1, "them", "it"),
       " to load the object",
-      if ("BPCellsZarr" %in% missing) paste0(". ", .bpcellszarr_install()),
+      if ("BPCellsZarr" %in% missing) {
+        paste0(". ", .runiverse_install("BPCellsZarr"))
+      },
       call. = FALSE
     )
   }
@@ -379,7 +381,8 @@ loadVoltRon <- function(dir = "my_se") {
     if (feature.vs.obs.engine == "BPCells" && !.bpcellszarr_available()) {
       message(
         "The 'BPCells' engine needs BPCellsZarr with write_matrix_zarr() for ",
-        "Zarr stores, which is not installed. ", .bpcellszarr_install(), ". ",
+        "Zarr stores, which is not installed. ",
+        .runiverse_install("BPCellsZarr"), ". ",
         "Writing the feature x observation matrices with 'DelayedArray' instead."
       )
       feature.vs.obs.engine <- "DelayedArray"
@@ -1141,6 +1144,7 @@ writeZarrArrayInVrData <- function(
       name = group,
       chunkdim = chunkdim,
       level = level,
+      as.sparse = as.sparse,
       features = vrFeatures(object),
       spatialpoints = vrSpatialPoints(object),
       feature.vs.obs.engine = feature.vs.obs.engine
@@ -1215,7 +1219,7 @@ writeZarrArrayInVrData <- function(
 #' .writeZarr
 #'
 #' write a feature x observation matrix to a zarr store, as a BPCells matrix
-#' (with BPCellsZarr) or as a ZarrArray
+#' (with BPCellsZarr), or as a ZarrSparseMatrix or ZarrArray
 #'
 #' @noRd
 .writeZarr <- function(
@@ -1224,6 +1228,7 @@ writeZarrArrayInVrData <- function(
   name,
   chunkdim,
   level,
+  as.sparse = FALSE,
   features = NULL,
   spatialpoints = NULL,
   feature.vs.obs.engine = "BPCells"
@@ -1232,7 +1237,7 @@ writeZarrArrayInVrData <- function(
     if (!.bpcellszarr_available()) {
       stop(
         "The 'BPCells' engine needs BPCellsZarr with write_matrix_zarr() ",
-        "for Zarr stores. ", .bpcellszarr_install(),
+        "for Zarr stores. ", .runiverse_install("BPCellsZarr"),
         ", or use the 'DelayedArray' engine"
       )
     }
@@ -1250,7 +1255,18 @@ writeZarrArrayInVrData <- function(
       )
     }
   } else if (feature.vs.obs.engine == "DelayedArray") {
-    if (nrow(object) > 0) {
+    if (nrow(object) > 0 && as.sparse) {
+      if (inherits(object, "IterableMatrix")) {
+        object <- as(object, "dgCMatrix")
+      }
+      object <- ZarrArray::writeZarrSparseMatrix(
+        object,
+        zarr_store = zarr_path,
+        group = name,
+        sparse.layout = "csc",
+        verbose = FALSE
+      )
+    } else if (nrow(object) > 0) {
       if (is.null(chunkdim)) {
         chunkdim <- vapply(dim(object), function(x) min(x, 1000), numeric(1))
       }
@@ -1290,14 +1306,15 @@ writeZarrArrayInVrData <- function(
     "write_matrix_zarr" %in% getNamespaceExports("BPCellsZarr")
 }
 
-#' .bpcellszarr_install
+#' .runiverse_install
 #'
-#' how to install BPCellsZarr, from the BIMSBbioinfo r-universe
+#' how to install a package from the BIMSBbioinfo r-universe, e.g. BPCellsZarr
+#' or beachmat.zarr
 #'
 #' @noRd
-.bpcellszarr_install <- function() {
+.runiverse_install <- function(pkg) {
   paste0(
-    "Install it from r-universe with install.packages(\"BPCellsZarr\", ",
+    "Install it from r-universe with install.packages(\"", pkg, "\", ",
     "repos = c(\"https://bimsbbioinfo.r-universe.dev\", getOption(\"repos\")))"
   )
 }
@@ -1669,7 +1686,7 @@ setMethod(
     x <- .shorten_assay_links_bpcells(x)
   } else {
     # get path type
-    path.slot <- slotNames(x)[grepl("path|Path", slotNames(x))]
+    path.slot <- slotNames(x)[grepl("path|Path|zarr_store", slotNames(x))]
 
     # only update if path exists
     if (length(path.slot) > 0) {
@@ -1824,7 +1841,7 @@ setMethod(
 #' @noRd
 .restore_absolute_links_delayedarray <- function(x, dir) {
   # get path type
-  path.slot <- slotNames(x)[grepl("path|Path", slotNames(x))]
+  path.slot <- slotNames(x)[grepl("path|Path|zarr_store", slotNames(x))]
 
   # check if path exists, otherwise continue
   if (length(path.slot) > 0) {
@@ -2217,6 +2234,9 @@ h5Dexists <- function(file, dataset) {
     x@seed <- .modify_seeds(x@seed, FUN, ...)
   } else if (is(x, "DelayedNaryOp")) {
     x@seeds <- lapply(x@seeds, .modify_seeds, FUN, ...)
+  } else if (is(x, "LogNormalizedMatrixSeed")) {
+    # normalized matrices of scrapper
+    x@seed <- .modify_seeds(x@seed, FUN, ...)
   } else {
     x <- FUN(x, ...)
   }
